@@ -1,0 +1,24 @@
+fastapi
+uvicorn
+jinja2
+python-multipart
+python-dotenv
+pydantic
+pydantic-settings
+
+# LLM
+google-genai
+
+# LangGraph
+langgraph
+
+# Vector DB & Embeddings
+chromadb
+sentence-transformers
+
+# Export
+fpdf2
+python-docx
+
+# SSE
+sse-starlette

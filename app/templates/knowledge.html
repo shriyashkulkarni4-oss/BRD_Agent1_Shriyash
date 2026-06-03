@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Knowledge Base{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">Knowledge Base</h1>
+    <p class="page-subtitle">Stored requirements, BRDs, and semantic search</p>
+</div>
+
+<!-- Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon">📝</div>
+        <div class="stat-value" id="kb-req-chunks">0</div>
+        <div class="stat-label">Requirement Chunks</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon">📄</div>
+        <div class="stat-value" id="kb-brd-chunks">0</div>
+        <div class="stat-label">BRD Chunks</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon">🧠</div>
+        <div class="stat-value" id="kb-total">0</div>
+        <div class="stat-label">Total Entries</div>
+    </div>
+</div>
+
+<!-- Search -->
+<div class="card mb-lg">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">🔍 Semantic Search</h2>
+            <p class="card-subtitle">Search using natural language — powered by local Sentence Transformer embeddings</p>
+        </div>
+    </div>
+    <div class="search-bar">
+        <input type="text" class="form-input" id="search-query"
+            placeholder="Search for similar requirements or BRDs...">
+        <button class="btn btn-primary" onclick="searchKnowledge()">Search</button>
+    </div>
+    <div id="search-results"></div>
+</div>
+
+<!-- All Entries -->
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">All Entries</h2>
+            <p class="card-subtitle">Complete knowledge base contents</p>
+        </div>
+        <button class="btn btn-sm btn-secondary" onclick="loadEntries()">⟳ Refresh</button>
+    </div>
+    <div id="entries-list">
+        <div class="empty-state">
+            <div class="empty-state-icon">🧠</div>
+            <p class="empty-state-text">Knowledge base is empty. Add requirements to populate it.</p>
+            <a href="/requirements" class="btn btn-primary">Add Requirement</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let searchTimeout;
+    const searchInput = document.getElementById('search-query');
+
+    // Debounced search
+    searchInput.addEventListener('input', () => {
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(() => {
+            if (searchInput.value.trim().length >= 2) searchKnowledge();
+        }, 500);
+    });
+
+    searchInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') searchKnowledge();
+    });
+
+    async function searchKnowledge() {
+        const query = searchInput.value.trim();
+        if (!query) return;
+
+        const container = document.getElementById('search-results');
+        container.innerHTML = '<div class="text-center text-secondary text-sm" style="padding:16px">Searching...</div>';
+
+        try {
+            const data = await apiFetch('/api/knowledge/search', {
+                method: 'POST',
+                body: { query, top_k: 10 }
+            });
+
+            if (data.results && data.results.length > 0) {
+                container.innerHTML = '<div class="knowledge-grid">' + data.results.map(r => {
+                    const score = (r.similarity_score * 100).toFixed(1);
+                    const scoreClass = r.similarity_score >= 0.7 ? 'score-high' :
+                                      r.similarity_score >= 0.4 ? 'score-medium' : 'score-low';
+                    const typeBadge = r.metadata?.source_type === 'brd' ? 'badge-brd' : 'badge-requirement';
+                    const typeLabel = r.metadata?.source_type || 'unknown';
+
+                    return `<div class="knowledge-entry">
+                        <div class="flex items-center justify-between mb-md">
+                            <span class="knowledge-type-badge ${typeBadge}">${typeLabel}</span>
+                            <span class="similarity-score ${scoreClass}">
+                                ${score}% match
+                            </span>
+                        </div>
+                        <p class="text-sm">${r.content}</p>
+                        <div class="text-xs text-secondary mt-md">ID: ${r.source_id}</div>
+                    </div>`;
+                }).join('') + '</div>';
+            } else {
+                container.innerHTML = '<p class="text-sm text-secondary" style="padding:16px">No matching results found.</p>';
+            }
+        } catch (err) {
+            container.innerHTML = `<p class="text-sm text-secondary" style="padding:16px; color: var(--accent-red)">Search failed: ${err.message}</p>`;
+        }
+    }
+
+    async function loadStats() {
+        try {
+            const data = await apiFetch('/api/knowledge/stats');
+            animateCounter(document.getElementById('kb-req-chunks'), data.requirement_chunks);
+            animateCounter(document.getElementById('kb-brd-chunks'), data.brd_chunks);
+            animateCounter(document.getElementById('kb-total'), data.total_entries);
+        } catch (err) {
+            console.error('Failed to load KB stats:', err);
+        }
+    }
+
+    async function loadEntries() {
+        try {
+            const data = await apiFetch('/api/knowledge');
+            const container = document.getElementById('entries-list');
+            if (data.entries && data.entries.length > 0) {
+                container.innerHTML = '<div class="knowledge-grid">' + data.entries.slice(0, 50).map(e => {
+                    const typeBadge = e.type === 'brd' ? 'badge-brd' : 'badge-requirement';
+                    return `<div class="knowledge-entry">
+                        <div class="flex items-center justify-between mb-md">
+                            <span class="knowledge-type-badge ${typeBadge}">${e.type}</span>
+                            <button class="btn btn-sm btn-secondary" onclick="deleteEntry('${e.id}')">🗑️</button>
+                        </div>
+                        <p class="text-sm text-secondary">${e.content}</p>
+                    </div>`;
+                }).join('') + '</div>';
+            }
+        } catch (err) {
+            console.error('Failed to load entries:', err);
+        }
+    }
+
+    async function deleteEntry(id) {
+        try {
+            await apiFetch(`/api/knowledge/${id}`, { method: 'DELETE' });
+            showToast('Entry deleted', 'success');
+            loadEntries();
+            loadStats();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    loadStats();
+    loadEntries();
+</script>
+{% endblock %}

@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% block title %}Generate BRD{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">Generate BRD</h1>
+    <p class="page-subtitle">Full AI-powered Business Requirement Document generation</p>
+</div>
+
+<!-- Input -->
+<div class="card mb-lg" id="input-section">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Input Requirements</h2>
+            <p class="card-subtitle">Enter the requirement text and generate a complete BRD</p>
+        </div>
+        <div class="api-badge">
+            <div class="api-badge-dot"></div>
+            <span></span>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="brd-project-name">Project Name</label>
+        <input type="text" class="form-input" id="brd-project-name" placeholder="Enter project name">
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="brd-requirement-text">Requirement Text</label>
+        <textarea class="form-textarea" id="brd-requirement-text" rows="8"
+            placeholder="Enter your raw requirement text here..."></textarea>
+    </div>
+
+    <button class="btn btn-primary btn-lg w-full" onclick="generateBRD()" id="generate-btn">
+        🚀 Generate Complete BRD
+    </button>
+</div>
+
+<!-- Generation Progress -->
+<div class="card mb-lg hidden" id="progress-section">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">⚙️ Generation Pipeline</h2>
+            <p class="card-subtitle">LangGraph agent pipeline progress</p>
+        </div>
+        <span class="pipeline-badge badge-running" id="pipeline-status">Running</span>
+    </div>
+    <div class="pipeline" id="pipeline-display"></div>
+</div>
+
+<!-- BRD Output -->
+<div class="card mb-lg hidden" id="brd-output-section">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">📄 Generated BRD</h2>
+            <p class="card-subtitle" id="brd-project-title"></p>
+        </div>
+        <div class="btn-group">
+            <button class="btn btn-sm btn-secondary" onclick="exportPDF()" id="export-pdf-btn">📥 PDF</button>
+            <button class="btn btn-sm btn-secondary" onclick="exportDOCX()" id="export-docx-btn">📥 DOCX</button>
+        </div>
+    </div>
+
+    <!-- Review Score -->
+    <div class="flex items-center gap-lg mb-lg" id="review-display"></div>
+
+    <!-- BRD Tabs -->
+    <div class="brd-tabs" id="brd-tabs"></div>
+
+    <!-- BRD Tab Content -->
+    <div id="brd-tab-content"></div>
+</div>
+
+<!-- Previous BRDs -->
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Previous BRDs</h2>
+            <p class="card-subtitle">Previously generated documents</p>
+        </div>
+    </div>
+    <div id="previous-brds">
+        <div class="empty-state">
+            <div class="empty-state-icon">📄</div>
+            <p class="empty-state-text">No BRDs generated yet</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let currentBRDId = null;
+
+    const BRD_SECTIONS = [
+        { key: 'executive_summary', label: 'Executive Summary', icon: '📋', type: 'text' },
+        { key: 'project_scope', label: 'Project Scope', icon: '🎯', type: 'text' },
+        { key: 'stakeholders', label: 'Stakeholders', icon: '👥', type: 'list' },
+        { key: 'functional_requirements', label: 'Functional Reqs', icon: '⚙️', type: 'list' },
+        { key: 'non_functional_requirements', label: 'Non-Functional Reqs', icon: '🛡️', type: 'list' },
+        { key: 'assumptions', label: 'Assumptions', icon: '💡', type: 'list' },
+        { key: 'risks', label: 'Risks', icon: '⚠️', type: 'list' },
+        { key: 'constraints', label: 'Constraints', icon: '🔒', type: 'list' },
+        { key: 'acceptance_criteria', label: 'Acceptance Criteria', icon: '✅', type: 'list' },
+        { key: 'timeline', label: 'Timeline', icon: '📅', type: 'text' },
+        { key: 'budget_considerations', label: 'Budget', icon: '💰', type: 'text' },
+    ];
+
+    async function generateBRD() {
+        const text = document.getElementById('brd-requirement-text').value.trim();
+        const projectName = document.getElementById('brd-project-name').value.trim();
+
+        if (text.length < 10) {
+            showToast('Please enter at least 10 characters', 'error');
+            return;
+        }
+
+        document.getElementById('generate-btn').disabled = true;
+        document.getElementById('progress-section').classList.remove('hidden');
+        document.getElementById('brd-output-section').classList.add('hidden');
+
+        // Show initial pipeline state
+        showPipelineProgress([
+            { agent_name: 'Requirement Analyzer', status: 'running', logs: ['Starting...'] },
+            { agent_name: 'Gap Analysis', status: 'pending', logs: [] },
+            { agent_name: 'Knowledge Retrieval', status: 'pending', logs: [] },
+            { agent_name: 'BRD Writer', status: 'pending', logs: [] },
+            { agent_name: 'Review', status: 'pending', logs: [] },
+        ]);
+
+        document.getElementById('progress-section').scrollIntoView({ behavior: 'smooth' });
+
+        try {
+            const data = await apiFetch('/api/brd/generate', {
+                method: 'POST',
+                body: { requirement_text: text, project_name: projectName }
+            });
+
+            // Show final pipeline state
+            if (data.workflow && data.workflow.steps) {
+                showPipelineProgress(data.workflow.steps);
+            }
+
+            const statusBadge = document.getElementById('pipeline-status');
+            if (data.workflow?.overall_status === 'completed') {
+                statusBadge.className = 'pipeline-badge badge-completed';
+                statusBadge.textContent = 'Completed';
+            } else {
+                statusBadge.className = 'pipeline-badge badge-failed';
+                statusBadge.textContent = 'Failed';
+            }
+
+            // Display the BRD
+            if (data.brd) {
+                currentBRDId = data.brd.id;
+                displayBRD(data.brd, data.review);
+            }
+
+            showToast('BRD generated successfully!', 'success');
+        } catch (err) {
+            showToast(`Generation failed: ${err.message}`, 'error');
+            const statusBadge = document.getElementById('pipeline-status');
+            statusBadge.className = 'pipeline-badge badge-failed';
+            statusBadge.textContent = 'Failed';
+        } finally {
+            document.getElementById('generate-btn').disabled = false;
+        }
+    }
+
+    function showPipelineProgress(steps) {
+        const container = document.getElementById('pipeline-display');
+        container.innerHTML = steps.map((step, i) => {
+            const nodeIcon = step.status === 'completed' ? '✓' :
+                            step.status === 'failed' ? '✕' :
+                            step.status === 'running' ? '⟳' : (i + 1);
+            const badgeClass = `badge-${step.status}`;
+            const duration = step.duration_ms ? `${(step.duration_ms / 1000).toFixed(1)}s` : '—';
+            const geminiTag = (i === 0 || i === 3) ? ' <span class="text-xs" style="color: var(--accent-orange)">🔴 Gemini</span>' : ' <span class="text-xs" style="color: var(--accent-green)">🟢 Local</span>';
+
+            return `
+                <div class="pipeline-step" data-status="${step.status}">
+                    <div class="pipeline-connector">
+                        <div class="pipeline-node">${nodeIcon}</div>
+                        <div class="pipeline-line"></div>
+                    </div>
+                    <div class="pipeline-card">
+                        <div class="pipeline-card-header">
+                            <span class="pipeline-agent-name">${step.agent_name}${geminiTag}</span>
+                            <span class="pipeline-badge ${badgeClass}">${step.status}</span>
+                        </div>
+                        <div class="pipeline-meta">
+                            <span>⏱ ${duration}</span>
+                            ${step.error ? `<span style="color: var(--accent-red)">Error: ${step.error}</span>` : ''}
+                        </div>
+                        ${step.logs && step.logs.length > 0 ? `
+                            <button class="toggle-logs" onclick="this.nextElementSibling.classList.toggle('expanded')">
+                                ▶ Show Logs (${step.logs.length})
+                            </button>
+                            <div class="pipeline-logs">
+                                <ul class="pipeline-log-list">
+                                    ${step.logs.map(l => `<li>${l}</li>`).join('')}
+                                </ul>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function displayBRD(brd, review) {
+        const section = document.getElementById('brd-output-section');
+        section.classList.remove('hidden');
+
+        document.getElementById('brd-project-title').textContent = brd.project_name || 'Untitled Project';
+
+        // Review score
+        const score = review?.completeness_score || brd.review_score || 0;
+        const scoreClass = score >= 70 ? 'score-high' : score >= 40 ? 'score-medium' : 'score-low';
+        const scoreBg = score >= 70 ? 'score-high-bg' : score >= 40 ? 'score-medium-bg' : 'score-low-bg';
+
+        document.getElementById('review-display').innerHTML = `
+            <div class="score-circle ${scoreBg}" style="--score-pct: ${score}%">
+                <span class="${scoreClass}">${score.toFixed(0)}%</span>
+            </div>
+            <div>
+                <div class="font-bold">Review Score</div>
+                <div class="text-sm text-secondary">${review?.passed ? '✓ Passed review' : '⚠ Review has issues'}</div>
+                ${review?.issues?.length > 0 ? `<div class="text-xs text-secondary mt-md">${review.issues.length} issue(s) found</div>` : ''}
+            </div>
+        `;
+
+        // Build tabs
+        const tabsContainer = document.getElementById('brd-tabs');
+        const contentContainer = document.getElementById('brd-tab-content');
+
+        tabsContainer.innerHTML = BRD_SECTIONS.map((s, i) => `
+            <button class="brd-tab ${i === 0 ? 'active' : ''}" onclick="switchTab(${i})">${s.icon} ${s.label}</button>
+        `).join('');
+
+        contentContainer.innerHTML = BRD_SECTIONS.map((s, i) => {
+            const val = brd[s.key];
+            let content;
+            if (s.type === 'list' && Array.isArray(val)) {
+                content = val.length > 0
+                    ? `<ul>${val.map(v => `<li>${v}</li>`).join('')}</ul>`
+                    : '<p class="text-secondary">No items</p>';
+            } else {
+                content = `<p>${val || 'Not available'}</p>`;
+            }
+            return `<div class="brd-section ${i === 0 ? 'active' : ''}" id="brd-section-${i}">
+                <div class="brd-section-content">${content}</div>
+            </div>`;
+        }).join('');
+
+        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function switchTab(idx) {
+        document.querySelectorAll('.brd-tab').forEach((t, i) => t.classList.toggle('active', i === idx));
+        document.querySelectorAll('.brd-section').forEach((s, i) => s.classList.toggle('active', i === idx));
+    }
+
+    function exportPDF() {
+        if (currentBRDId) window.open(`/api/brds/${currentBRDId}/export/pdf`, '_blank');
+    }
+
+    function exportDOCX() {
+        if (currentBRDId) window.open(`/api/brds/${currentBRDId}/export/docx`, '_blank');
+    }
+
+    async function loadPreviousBRDs() {
+        try {
+            const data = await apiFetch('/api/brds');
+            const container = document.getElementById('previous-brds');
+            if (data.brds && data.brds.length > 0) {
+                container.innerHTML = '<div class="knowledge-grid">' + data.brds.reverse().map(brd => `
+                    <div class="knowledge-entry" style="cursor: pointer" onclick='displayBRD(${JSON.stringify(brd)}, null)'>
+                        <div class="flex items-center justify-between mb-md">
+                            <strong>${brd.project_name || 'Untitled'}</strong>
+                            <span class="similarity-score ${brd.review_score >= 70 ? 'score-high' : brd.review_score >= 40 ? 'score-medium' : 'score-low'}">
+                                ${brd.review_score?.toFixed(0) || 0}%
+                            </span>
+                        </div>
+                        <p class="text-sm text-secondary">${(brd.executive_summary || '').substring(0, 120)}...</p>
+                        <div class="flex items-center justify-between mt-md">
+                            <span class="text-xs text-secondary">${new Date(brd.created_at).toLocaleDateString()}</span>
+                            <div class="btn-group">
+                                <button class="btn btn-sm btn-secondary" onclick="event.stopPropagation(); currentBRDId='${brd.id}'; exportPDF()">PDF</button>
+                                <button class="btn btn-sm btn-secondary" onclick="event.stopPropagation(); currentBRDId='${brd.id}'; exportDOCX()">DOCX</button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('') + '</div>';
+            }
+        } catch (err) {
+            console.error('Failed to load BRDs:', err);
+        }
+    }
+
+    loadPreviousBRDs();
+</script>
+{% endblock %}

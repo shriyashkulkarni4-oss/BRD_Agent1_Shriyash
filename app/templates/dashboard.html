@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">Dashboard</h1>
+    <p class="page-subtitle">AI-powered Business Requirement Document Generation System</p>
+</div>
+
+<!-- Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon">📝</div>
+        <div class="stat-value" id="stat-requirements">0</div>
+        <div class="stat-label">Total Requirements</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon">📄</div>
+        <div class="stat-value" id="stat-brds">0</div>
+        <div class="stat-label">BRDs Generated</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon">🧠</div>
+        <div class="stat-value" id="stat-knowledge">0</div>
+        <div class="stat-label">Knowledge Entries</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon">⚡</div>
+        <div class="stat-value">2</div>
+        <div class="stat-label">Max API Calls / BRD</div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Quick Actions</h2>
+            <p class="card-subtitle">Jump to any section</p>
+        </div>
+    </div>
+    <div class="actions-grid">
+        <a href="/requirements" class="action-card">
+            <div class="action-icon">📝</div>
+            <div class="action-label">Add Requirement</div>
+            <div class="action-desc">Enter raw requirement text</div>
+        </a>
+        <a href="/brd" class="action-card">
+            <div class="action-icon">🚀</div>
+            <div class="action-label">Generate BRD</div>
+            <div class="action-desc">Full AI-powered generation</div>
+        </a>
+        <a href="/knowledge" class="action-card">
+            <div class="action-icon">🔍</div>
+            <div class="action-label">Knowledge Base</div>
+            <div class="action-desc">Search stored context</div>
+        </a>
+        <a href="/workflow" class="action-card">
+            <div class="action-icon">⚙️</div>
+            <div class="action-label">Agent Workflow</div>
+            <div class="action-desc">View pipeline status</div>
+        </a>
+    </div>
+</div>
+
+<!-- Recent BRDs -->
+<div class="card mt-lg">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Recent BRDs</h2>
+            <p class="card-subtitle">Recently generated documents</p>
+        </div>
+    </div>
+    <div id="recent-brds">
+        <div class="empty-state">
+            <div class="empty-state-icon">📄</div>
+            <p class="empty-state-text">No BRDs generated yet. Create your first one!</p>
+            <a href="/brd" class="btn btn-primary">Generate BRD</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Load dashboard stats
+    async function loadStats() {
+        try {
+            const data = await apiFetch('/api/stats');
+            animateCounter(document.getElementById('stat-requirements'), data.total_requirements);
+            animateCounter(document.getElementById('stat-brds'), data.total_brds);
+            animateCounter(document.getElementById('stat-knowledge'), data.total_knowledge_entries);
+        } catch (err) {
+            console.error('Failed to load stats:', err);
+        }
+    }
+
+    // Load recent BRDs
+    async function loadRecentBRDs() {
+        try {
+            const data = await apiFetch('/api/brds');
+            const container = document.getElementById('recent-brds');
+            if (data.brds && data.brds.length > 0) {
+                const recent = data.brds.slice(-5).reverse();
+                container.innerHTML = '<div class="knowledge-grid">' + recent.map(brd => `
+                    <div class="knowledge-entry">
+                        <div class="flex items-center justify-between mb-md">
+                            <strong>${brd.project_name || 'Untitled'}</strong>
+                            <span class="knowledge-type-badge badge-brd">BRD</span>
+                        </div>
+                        <p class="text-sm text-secondary">${(brd.executive_summary || '').substring(0, 150)}...</p>
+                        <div class="flex items-center justify-between mt-md">
+                            <span class="text-xs text-secondary">${new Date(brd.created_at).toLocaleDateString()}</span>
+                            <span class="similarity-score ${brd.review_score >= 70 ? 'score-high' : brd.review_score >= 40 ? 'score-medium' : 'score-low'}">
+                                Score: ${brd.review_score?.toFixed(0) || 0}%
+                            </span>
+                        </div>
+                    </div>
+                `).join('') + '</div>';
+            }
+        } catch (err) {
+            console.error('Failed to load BRDs:', err);
+        }
+    }
+
+    loadStats();
+    loadRecentBRDs();
+</script>
+{% endblock %}

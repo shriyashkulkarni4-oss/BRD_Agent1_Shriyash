@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}Agent Workflow{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">Agent Workflow</h1>
+    <p class="page-subtitle">LangGraph pipeline visualization — 5 agents, 2 LLM calls maximum</p>
+</div>
+
+<!-- Architecture Overview -->
+<div class="card mb-lg">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Pipeline Architecture</h2>
+            <p class="card-subtitle">Real LangGraph StateGraph with directed edges</p>
+        </div>
+    </div>
+
+    <div class="pipeline" id="workflow-pipeline">
+        <!-- Agent 1 -->
+        <div class="pipeline-step" data-status="pending" id="wf-step-0">
+            <div class="pipeline-connector">
+                <div class="pipeline-node">1</div>
+                <div class="pipeline-line"></div>
+            </div>
+            <div class="pipeline-card">
+                <div class="pipeline-card-header">
+                    <span class="pipeline-agent-name">Requirement Analyzer <span class="text-xs" style="color: var(--accent-orange)">🔴 LLM Call #1</span></span>
+                    <span class="pipeline-badge badge-pending" id="wf-badge-0">Pending</span>
+                </div>
+                <p class="text-sm text-secondary mb-md">
+                    Extracts project name, stakeholders, functional/non-functional requirements, assumptions, risks, constraints, and gaps — all in a single structured LLM call.
+                </p>
+                <div class="pipeline-meta" id="wf-meta-0">
+                    <span>⏱ —</span>
+                </div>
+                <button class="toggle-logs" onclick="this.nextElementSibling.classList.toggle('expanded')">▶ Show Logs</button>
+                <div class="pipeline-logs" id="wf-logs-0">
+                    <ul class="pipeline-log-list"></ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Agent 2 -->
+        <div class="pipeline-step" data-status="pending" id="wf-step-1">
+            <div class="pipeline-connector">
+                <div class="pipeline-node">2</div>
+                <div class="pipeline-line"></div>
+            </div>
+            <div class="pipeline-card">
+                <div class="pipeline-card-header">
+                    <span class="pipeline-agent-name">Gap Analysis <span class="text-xs" style="color: var(--accent-green)">🟢 Local Python</span></span>
+                    <span class="pipeline-badge badge-pending" id="wf-badge-1">Pending</span>
+                </div>
+                <p class="text-sm text-secondary mb-md">
+                    Python rule-based validation: checks for missing fields, ambiguities, completeness scoring. No API call needed.
+                </p>
+                <div class="pipeline-meta" id="wf-meta-1"><span>⏱ —</span></div>
+                <button class="toggle-logs" onclick="this.nextElementSibling.classList.toggle('expanded')">▶ Show Logs</button>
+                <div class="pipeline-logs" id="wf-logs-1"><ul class="pipeline-log-list"></ul></div>
+            </div>
+        </div>
+
+        <!-- Agent 3 -->
+        <div class="pipeline-step" data-status="pending" id="wf-step-2">
+            <div class="pipeline-connector">
+                <div class="pipeline-node">3</div>
+                <div class="pipeline-line"></div>
+            </div>
+            <div class="pipeline-card">
+                <div class="pipeline-card-header">
+                    <span class="pipeline-agent-name">Knowledge Retrieval <span class="text-xs" style="color: var(--accent-green)">🟢 Local ChromaDB</span></span>
+                    <span class="pipeline-badge badge-pending" id="wf-badge-2">Pending</span>
+                </div>
+                <p class="text-sm text-secondary mb-md">
+                    Queries ChromaDB for similar past requirements and BRDs using local Sentence Transformer embeddings. No API call needed.
+                </p>
+                <div class="pipeline-meta" id="wf-meta-2"><span>⏱ —</span></div>
+                <button class="toggle-logs" onclick="this.nextElementSibling.classList.toggle('expanded')">▶ Show Logs</button>
+                <div class="pipeline-logs" id="wf-logs-2"><ul class="pipeline-log-list"></ul></div>
+            </div>
+        </div>
+
+        <!-- Agent 4 -->
+        <div class="pipeline-step" data-status="pending" id="wf-step-3">
+            <div class="pipeline-connector">
+                <div class="pipeline-node">4</div>
+                <div class="pipeline-line"></div>
+            </div>
+            <div class="pipeline-card">
+                <div class="pipeline-card-header">
+                    <span class="pipeline-agent-name">BRD Writer <span class="text-xs" style="color: var(--accent-orange)">🔴 LLM Call #2</span></span>
+                    <span class="pipeline-badge badge-pending" id="wf-badge-3">Pending</span>
+                </div>
+                <p class="text-sm text-secondary mb-md">
+                    Generates complete BRD using extracted requirements, gap analysis, and retrieved context. This is the second and final LLM API call.
+                </p>
+                <div class="pipeline-meta" id="wf-meta-3"><span>⏱ —</span></div>
+                <button class="toggle-logs" onclick="this.nextElementSibling.classList.toggle('expanded')">▶ Show Logs</button>
+                <div class="pipeline-logs" id="wf-logs-3"><ul class="pipeline-log-list"></ul></div>
+            </div>
+        </div>
+
+        <!-- Agent 5 -->
+        <div class="pipeline-step" data-status="pending" id="wf-step-4">
+            <div class="pipeline-connector">
+                <div class="pipeline-node">5</div>
+                <div class="pipeline-line"></div>
+            </div>
+            <div class="pipeline-card">
+                <div class="pipeline-card-header">
+                    <span class="pipeline-agent-name">Review <span class="text-xs" style="color: var(--accent-green)">🟢 Local Python</span></span>
+                    <span class="pipeline-badge badge-pending" id="wf-badge-4">Pending</span>
+                </div>
+                <p class="text-sm text-secondary mb-md">
+                    Python-based completeness validation: checks all sections, cross-references stakeholders, produces review score.
+                </p>
+                <div class="pipeline-meta" id="wf-meta-4"><span>⏱ —</span></div>
+                <button class="toggle-logs" onclick="this.nextElementSibling.classList.toggle('expanded')">▶ Show Logs</button>
+                <div class="pipeline-logs" id="wf-logs-4"><ul class="pipeline-log-list"></ul></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Generate -->
+<div class="card mb-lg">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">🚀 Quick Pipeline Run</h2>
+            <p class="card-subtitle">Run the full pipeline and watch agents execute in real-time</p>
+        </div>
+    </div>
+    <div class="form-group">
+        <label class="form-label" for="wf-project-name">Project Name</label>
+        <input type="text" class="form-input" id="wf-project-name" placeholder="Enter project name">
+    </div>
+    <div class="form-group">
+        <label class="form-label" for="wf-requirement-text">Requirement Text</label>
+        <textarea class="form-textarea" id="wf-requirement-text" rows="6"
+            placeholder="Enter requirement text to test the pipeline..."></textarea>
+    </div>
+    <button class="btn btn-primary btn-lg w-full" onclick="runWorkflow()" id="wf-run-btn">
+        ⚡ Run Pipeline
+    </button>
+</div>
+
+<!-- API Usage Summary -->
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">📊 API Optimization Summary</h2>
+            <p class="card-subtitle">LLM API usage breakdown per BRD generation</p>
+        </div>
+    </div>
+    <div class="analysis-output">
+        <div class="analysis-card">
+            <div class="analysis-card-title">🔴 LLM API Calls</div>
+            <ul class="analysis-list">
+                <li>Call #1: Requirement Analysis (structured JSON extraction)</li>
+                <li>Call #2: BRD Document Generation (full BRD with context)</li>
+            </ul>
+        </div>
+        <div class="analysis-card">
+            <div class="analysis-card-title">🟢 Local Processing</div>
+            <ul class="analysis-list">
+                <li>Gap Analysis — Python rule-based validation</li>
+                <li>Knowledge Retrieval — ChromaDB + Sentence Transformers</li>
+                <li>Review — Python completeness checking</li>
+                <li>All embeddings — local all-MiniLM-L6-v2</li>
+            </ul>
+        </div>
+        <div class="analysis-card">
+            <div class="analysis-card-title">⚡ Caching</div>
+            <ul class="analysis-list">
+                <li>Analysis cache — hash-based deduplication</li>
+                <li>BRD cache — requirement + context hash</li>
+                <li>Embedding cache — ChromaDB persistence</li>
+                <li>Same input = 0 LLM calls (cache hit)</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    async function runWorkflow() {
+        const text = document.getElementById('wf-requirement-text').value.trim();
+        const projectName = document.getElementById('wf-project-name').value.trim();
+
+        if (text.length < 10) {
+            showToast('Please enter at least 10 characters', 'error');
+            return;
+        }
+
+        document.getElementById('wf-run-btn').disabled = true;
+
+        // Simulate step-by-step progress
+        const agents = ['Requirement Analyzer', 'Gap Analysis', 'Knowledge Retrieval', 'BRD Writer', 'Review'];
+        const steps = [0, 1, 2, 3, 4];
+
+        // Reset all steps
+        steps.forEach(i => updateStepUI(i, 'pending', '—', []));
+
+        // Start first step
+        updateStepUI(0, 'running', '—', ['Starting requirement analysis...', 'Calling LLM API (Call #1)...']);
+
+        try {
+            const data = await apiFetch('/api/brd/generate', {
+                method: 'POST',
+                body: { requirement_text: text, project_name: projectName }
+            });
+
+            // Update all steps with actual results
+            if (data.workflow && data.workflow.steps) {
+                data.workflow.steps.forEach((step, i) => {
+                    const duration = step.duration_ms ? `${(step.duration_ms / 1000).toFixed(1)}s` : '—';
+                    updateStepUI(i, step.status, duration, step.logs || []);
+                });
+            }
+
+            showToast('Pipeline completed!', 'success');
+        } catch (err) {
+            showToast(`Pipeline failed: ${err.message}`, 'error');
+        } finally {
+            document.getElementById('wf-run-btn').disabled = false;
+        }
+    }
+
+    function updateStepUI(stepIdx, status, duration, logs) {
+        const step = document.getElementById(`wf-step-${stepIdx}`);
+        const badge = document.getElementById(`wf-badge-${stepIdx}`);
+        const meta = document.getElementById(`wf-meta-${stepIdx}`);
+        const logsContainer = document.getElementById(`wf-logs-${stepIdx}`);
+
+        step.setAttribute('data-status', status);
+
+        const node = step.querySelector('.pipeline-node');
+        if (status === 'completed') node.textContent = '✓';
+        else if (status === 'failed') node.textContent = '✕';
+        else if (status === 'running') node.textContent = '⟳';
+        else node.textContent = stepIdx + 1;
+
+        badge.className = `pipeline-badge badge-${status}`;
+        badge.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+
+        meta.innerHTML = `<span>⏱ ${duration}</span>`;
+
+        if (logs.length > 0) {
+            const ul = logsContainer.querySelector('.pipeline-log-list');
+            ul.innerHTML = logs.map(l => `<li>${l}</li>`).join('');
+        }
+    }
+</script>
+{% endblock %}

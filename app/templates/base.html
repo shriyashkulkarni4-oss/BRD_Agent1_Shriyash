@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="AI-powered Business Requirement Document Generation System">
+    <title>{% block title %}BRD Agent{% endblock %} | BRD Generation System</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    {% block head %}{% endblock %}
+</head>
+<body>
+
+
+
+<div class="app-layout">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-drag-handle" id="sidebar-drag-handle" title="Drag to resize or click to toggle">
+            <div class="drag-handle-line"></div>
+        </div>
+        <div class="sidebar-header">
+            <div class="sidebar-logo">
+                <div class="sidebar-logo-icon">&#9889;</div>
+                <div>
+                    <div class="sidebar-logo-text">BRD Agent</div>
+                    <div class="sidebar-logo-sub">AI Document Generator</div>
+                </div>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="nav-section">
+                <div class="nav-section-label">Main</div>
+            </div>
+            <a href="/" class="nav-link {% if active_page == 'dashboard' %}active{% endif %}" id="nav-dashboard">
+                <span class="nav-link-icon">📊</span>
+                <span>Dashboard</span>
+            </a>
+            <a href="/requirements" class="nav-link {% if active_page == 'requirements' %}active{% endif %}" id="nav-requirements">
+                <span class="nav-link-icon">📝</span>
+                <span>Requirements</span>
+            </a>
+            <a href="/knowledge" class="nav-link {% if active_page == 'knowledge' %}active{% endif %}" id="nav-knowledge">
+                <span class="nav-link-icon">🧠</span>
+                <span>Knowledge Base</span>
+            </a>
+
+            <div class="nav-section">
+                <div class="nav-section-label">Generate</div>
+            </div>
+            <a href="/brd" class="nav-link {% if active_page == 'brd' %}active{% endif %}" id="nav-brd">
+                <span class="nav-link-icon">📄</span>
+                <span>Generate BRD</span>
+            </a>
+            <a href="/workflow" class="nav-link {% if active_page == 'workflow' %}active{% endif %}" id="nav-workflow">
+                <span class="nav-link-icon">⚙️</span>
+                <span>Agent Workflow</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="api-badge">
+                <div class="api-badge-dot"></div>
+                <span>BRD</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        {% block content %}{% endblock %}
+    </main>
+</div>
+
+<!-- Toast Container -->
+<div class="toast-container" id="toast-container"></div>
+
+<!-- Loading Overlay -->
+<div class="loading-overlay" id="loading-overlay">
+    <div class="loading-content">
+        <div class="loading-spinner"></div>
+        <div class="loading-text" id="loading-text">Processing...</div>
+    </div>
+</div>
+
+<script>
+    // ── Slidable Sidebar ──
+    (function() {
+        const sidebar = document.getElementById('sidebar');
+        const handle = document.getElementById('sidebar-drag-handle');
+        const root = document.documentElement;
+        const SIDEBAR_MAX = 260;
+        const SIDEBAR_MIN = 0;
+        const SNAP_THRESHOLD = 100; // below this width, snap closed
+        let isDragging = false;
+        let startX = 0;
+        let startWidth = SIDEBAR_MAX;
+
+        function getSidebarWidth() {
+            return parseInt(getComputedStyle(root).getPropertyValue('--sidebar-current-width')) || SIDEBAR_MAX;
+        }
+
+        function setSidebarWidth(w, animate) {
+            const clamped = Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, w));
+            if (animate) {
+                sidebar.style.transition = 'width 0.3s cubic-bezier(.4,0,.2,1), transform 0.3s cubic-bezier(.4,0,.2,1)';
+                document.querySelector('.main-content').style.transition = 'margin-left 0.3s cubic-bezier(.4,0,.2,1)';
+            } else {
+                sidebar.style.transition = 'none';
+                document.querySelector('.main-content').style.transition = 'none';
+            }
+            root.style.setProperty('--sidebar-current-width', clamped + 'px');
+            if (clamped === 0) {
+                document.body.classList.add('sidebar-closed');
+            } else {
+                document.body.classList.remove('sidebar-closed');
+            }
+        }
+
+        // Click the handle to toggle open/closed
+        handle.addEventListener('click', function(e) {
+            if (isDragging) return; // don't toggle after a drag
+            const current = getSidebarWidth();
+            setSidebarWidth(current > SNAP_THRESHOLD ? 0 : SIDEBAR_MAX, true);
+        });
+
+        // Drag start
+        handle.addEventListener('mousedown', function(e) {
+            e.preventDefault();
+            isDragging = false;
+            startX = e.clientX;
+            startWidth = getSidebarWidth();
+            document.addEventListener('mousemove', onDrag);
+            document.addEventListener('mouseup', onDragEnd);
+            document.body.style.cursor = 'col-resize';
+            document.body.style.userSelect = 'none';
+        });
+
+        function onDrag(e) {
+            const dx = e.clientX - startX;
+            if (Math.abs(dx) > 3) isDragging = true;
+            setSidebarWidth(startWidth + dx, false);
+        }
+
+        function onDragEnd(e) {
+            document.removeEventListener('mousemove', onDrag);
+            document.removeEventListener('mouseup', onDragEnd);
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+            // Snap
+            const current = getSidebarWidth();
+            if (current < SNAP_THRESHOLD) {
+                setSidebarWidth(0, true);
+            } else {
+                setSidebarWidth(SIDEBAR_MAX, true);
+            }
+            // Reset isDragging after a tick so click handler can check it
+            setTimeout(() => { isDragging = false; }, 50);
+        }
+
+        // Touch support for mobile
+        handle.addEventListener('touchstart', function(e) {
+            isDragging = false;
+            startX = e.touches[0].clientX;
+            startWidth = getSidebarWidth();
+            document.addEventListener('touchmove', onTouchDrag, { passive: false });
+            document.addEventListener('touchend', onTouchEnd);
+        });
+
+        function onTouchDrag(e) {
+            e.preventDefault();
+            const dx = e.touches[0].clientX - startX;
+            if (Math.abs(dx) > 3) isDragging = true;
+            setSidebarWidth(startWidth + dx, false);
+        }
+
+        function onTouchEnd(e) {
+            document.removeEventListener('touchmove', onTouchDrag);
+            document.removeEventListener('touchend', onTouchEnd);
+            const current = getSidebarWidth();
+            if (current < SNAP_THRESHOLD) {
+                setSidebarWidth(0, true);
+            } else {
+                setSidebarWidth(SIDEBAR_MAX, true);
+            }
+            setTimeout(() => { isDragging = false; }, 50);
+        }
+
+        // Edge swipe: swipe from left edge to open sidebar when closed
+        let edgeStartX = null;
+        document.addEventListener('touchstart', function(e) {
+            if (e.touches[0].clientX < 20 && document.body.classList.contains('sidebar-closed')) {
+                edgeStartX = e.touches[0].clientX;
+            }
+        });
+        document.addEventListener('touchmove', function(e) {
+            if (edgeStartX !== null) {
+                const dx = e.touches[0].clientX - edgeStartX;
+                if (dx > 60) {
+                    setSidebarWidth(SIDEBAR_MAX, true);
+                    edgeStartX = null;
+                }
+            }
+        });
+        document.addEventListener('touchend', function() { edgeStartX = null; });
+
+        // Initialize
+        root.style.setProperty('--sidebar-current-width', SIDEBAR_MAX + 'px');
+    })();
+
+    // ── Highlight active nav ──
+    (function() {
+        const path = window.location.pathname;
+        document.querySelectorAll('.nav-link').forEach(link => {
+            link.classList.remove('active');
+            if (link.getAttribute('href') === path) {
+                link.classList.add('active');
+            }
+        });
+    })();
+
+    // ── Toast notifications ──
+    function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const icons = { success: '✓', error: '✕', info: 'ℹ' };
+        const toast = document.createElement('div');
+        toast.className = `toast toast-${type}`;
+        toast.innerHTML = `<span>${icons[type] || 'ℹ'}</span> ${message}`;
+        container.appendChild(toast);
+        setTimeout(() => toast.remove(), 3000);
+    }
+
+    // ── Loading overlay ──
+    function showLoading(text = 'Processing...') {
+        document.getElementById('loading-text').textContent = text;
+        document.getElementById('loading-overlay').classList.add('active');
+    }
+
+    function hideLoading() {
+        document.getElementById('loading-overlay').classList.remove('active');
+    }
+
+    // ── Fetch helper ──
+    async function apiFetch(url, options = {}) {
+        const defaults = {
+            headers: { 'Content-Type': 'application/json' },
+        };
+        const config = { ...defaults, ...options };
+        if (config.body && typeof config.body === 'object' && !(config.body instanceof FormData)) {
+            config.body = JSON.stringify(config.body);
+        }
+        const response = await fetch(url, config);
+        if (!response.ok) {
+            const err = await response.json().catch(() => ({ detail: response.statusText }));
+            throw new Error(err.detail || 'Request failed');
+        }
+        return response.json();
+    }
+
+    // ── Animated counter ──
+    function animateCounter(el, target, duration = 1000) {
+        let start = 0;
+        const startTime = performance.now();
+        function update(currentTime) {
+            const elapsed = currentTime - startTime;
+            const progress = Math.min(elapsed / duration, 1);
+            const eased = 1 - Math.pow(1 - progress, 3); // ease-out cubic
+            el.textContent = Math.round(eased * target);
+            if (progress < 1) requestAnimationFrame(update);
+        }
+        requestAnimationFrame(update);
+    }
+</script>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

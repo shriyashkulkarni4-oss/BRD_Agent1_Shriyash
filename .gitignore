@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual Environment
+agentbrd/
+.venv/
+venv/
+env/
+
+# Environment Variables (NEVER COMMIT THIS)
+.env
+
+# Vector Database and Data
+chroma_data/
+data/requirements.json
+data/brds.json
+
+# Logs and IDE
+*.log
+output.log
+.vscode/
+.idea/
+.gemini/

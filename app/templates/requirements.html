@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+{% block title %}Requirements{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">Requirements</h1>
+    <p class="page-subtitle">Enter and analyze raw requirement text</p>
+</div>
+
+<!-- Input Section -->
+<div class="card mb-lg">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">New Requirement</h2>
+            <p class="card-subtitle">Paste or type your raw requirement text below</p>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="project-name">Project Name (optional)</label>
+        <input type="text" class="form-input" id="project-name" placeholder="e.g., E-Commerce Platform Redesign">
+    </div>
+
+    <div class="form-group">
+        <label class="form-label" for="requirement-text">Requirement Text</label>
+        <textarea class="form-textarea" id="requirement-text" rows="10"
+            placeholder="Enter your raw requirement text here...&#10;&#10;Example: We need an e-commerce platform that supports user registration, product catalog, shopping cart, payment processing with Stripe and PayPal, order tracking, admin dashboard, and inventory management. The system should handle 10,000 concurrent users and comply with PCI-DSS standards."></textarea>
+        <div class="char-count"><span id="char-count">0</span> characters</div>
+    </div>
+
+    <div class="btn-group">
+        <button class="btn btn-secondary" onclick="saveRequirement()">💾 Save Requirement</button>
+        <button class="btn btn-primary" onclick="analyzeRequirement()">🔍 Analyze Requirement</button>
+    </div>
+</div>
+
+<!-- Analysis Output -->
+<div class="card mb-lg hidden" id="analysis-section">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">📊 Requirement Analysis</h2>
+            <p class="card-subtitle">Structured extraction from Agent 1 </p>
+        </div>
+        <div class="flex items-center gap-sm">
+            <span class="text-xs text-secondary" id="analysis-api-badge">🔴 1 LLM API Call</span>
+        </div>
+    </div>
+    <div class="analysis-output" id="analysis-output"></div>
+</div>
+
+<!-- Gap Analysis -->
+<div class="card mb-lg hidden" id="gaps-section">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">🔎 Gap Analysis</h2>
+            <p class="card-subtitle">Agent 2 — Local Python validation (no API call)</p>
+        </div>
+        <div id="completeness-display"></div>
+    </div>
+    <div id="gaps-output"></div>
+</div>
+
+<!-- Saved Requirements List -->
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Saved Requirements</h2>
+            <p class="card-subtitle">Previously entered requirements</p>
+        </div>
+        <button class="btn btn-sm btn-secondary" onclick="loadRequirements()">⟳ Refresh</button>
+    </div>
+    <div id="requirements-list">
+        <div class="empty-state">
+            <div class="empty-state-icon">📝</div>
+            <p class="empty-state-text">No requirements saved yet</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const textArea = document.getElementById('requirement-text');
+    const charCount = document.getElementById('char-count');
+
+    textArea.addEventListener('input', () => {
+        charCount.textContent = textArea.value.length;
+        // Auto-save draft
+        localStorage.setItem('req_draft', textArea.value);
+        localStorage.setItem('req_project', document.getElementById('project-name').value);
+    });
+
+    // Restore draft
+    const draft = localStorage.getItem('req_draft');
+    if (draft) { textArea.value = draft; charCount.textContent = draft.length; }
+    const draftProject = localStorage.getItem('req_project');
+    if (draftProject) { document.getElementById('project-name').value = draftProject; }
+
+    async function saveRequirement() {
+        const text = textArea.value.trim();
+        if (text.length < 10) { showToast('Please enter at least 10 characters', 'error'); return; }
+
+        showLoading('Saving requirement...');
+        try {
+            const data = await apiFetch('/api/requirements', {
+                method: 'POST',
+                body: { text, project_name: document.getElementById('project-name').value }
+            });
+            showToast('Requirement saved successfully!', 'success');
+            loadRequirements();
+            localStorage.removeItem('req_draft');
+            localStorage.removeItem('req_project');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    async function analyzeRequirement() {
+        const text = textArea.value.trim();
+        if (text.length < 10) { showToast('Please enter at least 10 characters', 'error'); return; }
+
+        showLoading('Analyzing requirement with LLM...');
+        try {
+            const data = await apiFetch('/api/requirements/analyze', {
+                method: 'POST',
+                body: { text, project_name: document.getElementById('project-name').value }
+            });
+            displayAnalysis(data.analysis);
+            displayGaps(data.gaps);
+            showToast('Analysis complete!', 'success');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            hideLoading();
+        }
+    }
+
+    function displayAnalysis(analysis) {
+        const section = document.getElementById('analysis-section');
+        section.classList.remove('hidden');
+
+        const fields = [
+            { key: 'project_name', label: 'Project Name', icon: '🏷️', isList: false },
+            { key: 'project_description', label: 'Description', icon: '📋', isList: false },
+            { key: 'stakeholders', label: 'Stakeholders', icon: '👥', isList: true },
+            { key: 'functional_requirements', label: 'Functional Requirements', icon: '⚙️', isList: true },
+            { key: 'non_functional_requirements', label: 'Non-Functional Requirements', icon: '🛡️', isList: true },
+            { key: 'assumptions', label: 'Assumptions', icon: '💡', isList: true },
+            { key: 'risks', label: 'Risks', icon: '⚠️', isList: true },
+            { key: 'constraints', label: 'Constraints', icon: '🔒', isList: true },
+            { key: 'gaps', label: 'Gaps Detected', icon: '❓', isList: true },
+        ];
+
+        const output = document.getElementById('analysis-output');
+        output.innerHTML = fields.map(f => {
+            const val = analysis[f.key];
+            let content;
+            if (f.isList && Array.isArray(val)) {
+                content = val.length > 0
+                    ? `<ul class="analysis-list">${val.map(v => `<li>${v}</li>`).join('')}</ul>`
+                    : '<p class="text-xs text-secondary">None detected</p>';
+            } else {
+                content = `<p class="text-sm">${val || 'N/A'}</p>`;
+            }
+            return `<div class="analysis-card"><div class="analysis-card-title">${f.icon} ${f.label}</div>${content}</div>`;
+        }).join('');
+
+        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function displayGaps(gaps) {
+        const section = document.getElementById('gaps-section');
+        section.classList.remove('hidden');
+
+        // Score display
+        const score = gaps.completeness_score || 0;
+        const scoreClass = score >= 70 ? 'score-high' : score >= 40 ? 'score-medium' : 'score-low';
+        const scoreBg = score >= 70 ? 'score-high-bg' : score >= 40 ? 'score-medium-bg' : 'score-low-bg';
+
+        document.getElementById('completeness-display').innerHTML = `
+            <div class="score-circle ${scoreBg}" style="--score-pct: ${score}%">
+                <span class="${scoreClass}">${score.toFixed(0)}%</span>
+            </div>
+        `;
+
+        const output = document.getElementById('gaps-output');
+        let html = '';
+
+        if (gaps.missing_fields && gaps.missing_fields.length > 0) {
+            html += `<div class="analysis-card mb-md"><div class="analysis-card-title">❌ Missing Fields</div>
+                <ul class="analysis-list">${gaps.missing_fields.map(f => `<li>${f}</li>`).join('')}</ul></div>`;
+        }
+
+        if (gaps.ambiguities && gaps.ambiguities.length > 0) {
+            html += `<div class="analysis-card mb-md"><div class="analysis-card-title">⚠️ Ambiguities</div>
+                <ul class="analysis-list">${gaps.ambiguities.map(a => `<li>${a}</li>`).join('')}</ul></div>`;
+        }
+
+        if (gaps.suggestions && gaps.suggestions.length > 0) {
+            html += `<div class="analysis-card mb-md"><div class="analysis-card-title">💡 Suggestions</div>
+                <ul class="analysis-list">${gaps.suggestions.map(s => `<li>${s}</li>`).join('')}</ul></div>`;
+        }
+
+        if (!html) {
+            html = '<p class="text-sm text-secondary">No significant gaps detected.</p>';
+        }
+
+        output.innerHTML = html;
+    }
+
+    async function loadRequirements() {
+        try {
+            const data = await apiFetch('/api/requirements');
+            const container = document.getElementById('requirements-list');
+            if (data.requirements && data.requirements.length > 0) {
+                container.innerHTML = '<div class="knowledge-grid">' + data.requirements.map(r => `
+                    <div class="knowledge-entry">
+                        <div class="flex items-center justify-between mb-md">
+                            <strong>${r.project_name || 'Untitled'}</strong>
+                            <div class="flex gap-sm items-center">
+                                ${r.analyzed ? '<span class="knowledge-type-badge badge-brd">Analyzed</span>' : '<span class="knowledge-type-badge badge-requirement">Pending</span>'}
+                            </div>
+                        </div>
+                        <p class="text-sm text-secondary">${r.text.substring(0, 200)}${r.text.length > 200 ? '...' : ''}</p>
+                        <div class="flex items-center justify-between mt-md">
+                            <span class="text-xs text-secondary">${new Date(r.created_at).toLocaleDateString()}</span>
+                            <div class="btn-group">
+                                <button class="btn btn-sm btn-secondary" onclick="deleteRequirement('${r.id}')">🗑️</button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('') + '</div>';
+            }
+        } catch (err) {
+            console.error('Failed to load requirements:', err);
+        }
+    }
+
+    async function deleteRequirement(id) {
+        if (!confirm('Delete this requirement?')) return;
+        try {
+            await apiFetch(`/api/requirements/${id}`, { method: 'DELETE' });
+            showToast('Requirement deleted', 'success');
+            loadRequirements();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    }
+
+    loadRequirements();
+</script>
+{% endblock %}
